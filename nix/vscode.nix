@@ -51,7 +51,7 @@ in
       fi
       [ -e "$snapshot" ] || from=/dev/null
 
-      ${mset} update "$current" --from "$from" --to ${generated} -o "$settings" || exit 1
+      ${mset} update "$current" --from "$from" --to ${generated} -o "$settings" --restore || exit 1
 
       # only record the new snapshot once settings.json is safely written
       install -Dm644 ${generated} "$snapshot"

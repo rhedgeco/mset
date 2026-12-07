@@ -13,12 +13,12 @@ mset update settings.json --from snapshot.json --to generated.json -o settings.j
 
 A three-way update for files that are generated but also edited by hand. `--from` is what the file was last generated from, and `--to` is the new generated version:
 
-| Key in `FILE`            | Result                                                   |
-| ------------------------ | -------------------------------------------------------- |
-| Unchanged from `--from`  | Updated to `--to`, or removed if `--to` dropped it       |
-| Changed or added locally | Kept                                                     |
-| Deleted locally          | Stays deleted (use `--restore-deleted` to bring it back) |
-| New in `--to`            | Appended to the end of its object                        |
+| Key in `FILE`            | Result                                             |
+| ------------------------ | -------------------------------------------------- |
+| Unchanged from `--from`  | Updated to `--to`, or removed if `--to` dropped it |
+| Changed or added locally | Kept                                               |
+| Deleted locally          | Stays deleted (use `--restore` to bring it back)   |
+| New in `--to`            | Appended to the end of its object                  |
 
 Objects are updated recursively; arrays and other values are replaced as a whole. The file is edited in place in memory, so its comments, formatting, and key order are kept. Removed keys take the comment lines directly above them along.
 

@@ -36,7 +36,7 @@ enum Command {
         output: Option<PathBuf>,
         /// Bring back keys that were deleted from FILE but are still in NEW
         #[arg(long)]
-        restore_deleted: bool,
+        restore: bool,
     },
     /// Report paths present in both files whose values differ
     ///
@@ -61,13 +61,13 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             from,
             to,
             output,
-            restore_deleted,
+            restore,
         } => {
             // Everything is read before anything is written, so OUTPUT may be FILE itself.
             let current = load(&file)?;
             let from = load(&from)?;
             let to = load(&to)?;
-            update_root(&current, from.value(), to.value(), restore_deleted);
+            update_root(&current, from.value(), to.value(), restore);
 
             let updated = current.to_string();
             match output {
@@ -107,16 +107,11 @@ fn load(path: &Path) -> Result<CstRootNode, String> {
 
 // ---- update ----
 
-fn update_root(
-    current: &CstRootNode,
-    from: Option<CstNode>,
-    to: Option<CstNode>,
-    restore_deleted: bool,
-) {
+fn update_root(current: &CstRootNode, from: Option<CstNode>, to: Option<CstNode>, restore: bool) {
     let Some(cur) = current.value() else {
         // An empty FILE only gets NEW's value if it wasn't emptied on purpose.
         if let Some(to) = &to
-            && (from.is_none() || restore_deleted)
+            && (from.is_none() || restore)
         {
             current.set_value(to_input(to));
         }
@@ -127,7 +122,7 @@ fn update_root(
         (cur.as_object(), to.as_ref().and_then(|t| t.as_object()))
     {
         let from_obj = from.as_ref().and_then(|f| f.as_object());
-        update_object(&cur_obj, from_obj.as_ref(), &to_obj, restore_deleted);
+        update_object(&cur_obj, from_obj.as_ref(), &to_obj, restore);
     } else if from.as_ref().is_some_and(|f| same(&cur, f)) {
         match &to {
             Some(to) if !same(&cur, to) => current.set_value(to_input(to)),
@@ -140,7 +135,7 @@ fn update_root(
 /// Updates `cur` in place. Objects present in both `cur` and `to` are updated recursively;
 /// anything else is replaced or removed only if it is unchanged from `from`. New keys are
 /// appended to the end of the object.
-fn update_object(cur: &CstObject, from: Option<&CstObject>, to: &CstObject, restore_deleted: bool) {
+fn update_object(cur: &CstObject, from: Option<&CstObject>, to: &CstObject, restore: bool) {
     for prop in cur.properties() {
         let (Some(name), Some(cur_value)) = (prop.decoded_name(), prop.value()) else {
             continue;
@@ -153,7 +148,7 @@ fn update_object(cur: &CstObject, from: Option<&CstObject>, to: &CstObject, rest
             to_value.as_ref().and_then(|t| t.as_object()),
         ) {
             let from_obj = from_value.as_ref().and_then(|f| f.as_object());
-            update_object(&cur_obj, from_obj.as_ref(), &to_obj, restore_deleted);
+            update_object(&cur_obj, from_obj.as_ref(), &to_obj, restore);
         } else if from_value.is_some_and(|f| same(&cur_value, &f)) {
             match to_value {
                 Some(to_value) if !same(&cur_value, &to_value) => {
@@ -174,7 +169,7 @@ fn update_object(cur: &CstObject, from: Option<&CstObject>, to: &CstObject, rest
             continue;
         }
         let deleted_locally = from.is_some_and(|f| f.get(&name).is_some());
-        if !deleted_locally || restore_deleted {
+        if !deleted_locally || restore {
             cur.append(&name, to_input(&to_value));
         }
     }
