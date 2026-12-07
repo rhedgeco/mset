@@ -1,0 +1,115 @@
+{
+  "languages": {
+    "JSON": {
+      "formatter": {
+        "external": {
+          "arguments": [
+            "format",
+            "--stdin-file-path={buffer_path}"
+          ],
+          "command": "/nix/store/39cnsxr9mixmqcm2lr1yw2rvghvv3gr8-biome-2.6.5/bin/biome"
+        }
+      }
+    },
+    "JSONC": {
+      "formatter": {
+        "external": {
+          "arguments": [
+            "format",
+            "--stdin-file-path={buffer_path}"
+          ],
+          "command": "/nix/store/39cnsxr9mixmqcm2lr1yw2rvghvv3gr8-biome-2.6.5/bin/biome"
+        }
+      }
+    },
+    "Just": {
+      "formatter": {
+        "external": {
+          "arguments": [
+            "-"
+          ],
+          "command": "/nix/store/7mxvm5s41lr30irca0ljrrgvgpg02ahg-just-formatter-1.1.0/bin/just-formatter"
+        }
+      },
+      "language_servers": [
+        "just-lsp"
+      ]
+    },
+    "Nix": {
+      "language_servers": [
+        "nixd"
+      ]
+    },
+    "Python": {
+      "language_servers": [
+        "pyright",
+        "!basedpyright",
+        "..."
+      ]
+    },
+    "Rust": {
+      "language_servers": [
+        "rust-analyzer"
+      ]
+    },
+    "TOML": {
+      "language_servers": [
+        "tombi"
+      ]
+    },
+    "YAML": {
+      "language_servers": [
+        "yaml-language-server"
+      ]
+    }
+  },
+  "lsp": {
+    "just-lsp": {
+      "binary": {
+        "path": "/nix/store/m0xl81wnhn8ncpvcaz6wk6w73k5wpppj-just-lsp-0.11.1/bin/just-lsp"
+      }
+    },
+    "nixd": {
+      "binary": {
+        "arguments": [
+          "lsp"
+        ],
+        "path": "/nix/store/a8c2hqrfy1ia7bw8xgn52n4zzi59nzvv-devenv-2.4.0/bin/devenv"
+      }
+    },
+    "pyright": {
+      "binary": {
+        "arguments": [
+          "--stdio"
+        ],
+        "path": "/nix/store/aq5h49z7sn4m3zlqgdnbzvln4xrssgqh-pyright-1.1.414/bin/pyright-langserver"
+      },
+      "settings": {
+        "python": {
+          "pythonPath": "/home/ryan/Documents/mset/.devenv/state/venv/bin/python"
+        }
+      }
+    },
+    "rust-analyzer": {
+      "binary": {
+        "path": "/nix/store/qhkm2npssam9dzila74jk4lqnsbl1ivp-rust-analyzer-preview-1.100.1-x86_64-unknown-linux-gnu/bin/rust-analyzer"
+      }
+    },
+    "tombi": {
+      "binary": {
+        "arguments": [
+          "lsp"
+        ],
+        "path": "/nix/store/i97dy0a64wcyrh7f8n5yrva5ha4nrhhg-tombi-1.10.0/bin/tombi"
+      }
+    },
+    "yaml-language-server": {
+      "binary": {
+        "arguments": [
+          "--stdio"
+        ],
+        "path": "/nix/store/qw9k5x1fdxgnq5i0c7dw9x244g4q7vig-yaml-language-server-2.0.0/bin/yaml-language-server"
+      }
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "[json]": {
+    "editor.defaultFormatter": "biomejs.biome"
+  },
+  "[jsonc]": {
+    "editor.defaultFormatter": "biomejs.biome"
+  },
+  "[toml]": {
+    "editor.defaultFormatter": "tombi-toml.tombi"
+  },
+  "[yaml]": {
+    "editor.defaultFormatter": "redhat.vscode-yaml"
+  },
+  "biome.lsp.bin": "/nix/store/39cnsxr9mixmqcm2lr1yw2rvghvv3gr8-biome-2.6.5/bin/biome",
+  "nix.enableLanguageServer": true,
+  "nix.serverPath": "/nix/store/9frysra2y983jcwiwmh1yj5vscspfrsx-nixd-wrapper",
+  "nix.serverSettings.nixd": {},
+  "python.defaultInterpreterPath": "/home/ryan/Documents/mset/.devenv/state/venv/bin/python",
+  "rust-analyzer.server.path": "/nix/store/qhkm2npssam9dzila74jk4lqnsbl1ivp-rust-analyzer-preview-1.100.1-x86_64-unknown-linux-gnu/bin/rust-analyzer",
+  "tombi.lsp.server.path": "/nix/store/i97dy0a64wcyrh7f8n5yrva5ha4nrhhg-tombi-1.10.0/bin/tombi",
+  "yaml.server.path": "/nix/store/qw9k5x1fdxgnq5i0c7dw9x244g4q7vig-yaml-language-server-2.0.0/bin/yaml-language-server"
+}
