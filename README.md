@@ -1,22 +1,28 @@
 # mset
 
-Merge and compare JSON/JSONC files. Comments and formatting in the base file are preserved.
+Update and compare JSON/JSONC files, preserving comments and formatting.
 
 ## Usage
 
-### Merge
+### Update
 
 ```sh
-mset merge base.jsonc overlay.json            # print to stdout
-mset merge base.jsonc overlay.json -o out.jsonc
-mset merge --keep-existing base.jsonc defaults.json
+mset update settings.json --from snapshot.json --to generated.json            # print to stdout
+mset update settings.json --from snapshot.json --to generated.json -o settings.json
 ```
 
-Deep-merges `overlay` into `base`. Nested objects are merged recursively; arrays and other values are replaced. New keys are appended to the end of their object.
+A three-way update for files that are generated but also edited by hand. `--from` is what the file was last generated from, and `--to` is the new generated version:
 
-With `--keep-existing`, only keys missing from `base` are added, and its existing values are never overwritten.
+| Key in `FILE`            | Result                                                   |
+| ------------------------ | -------------------------------------------------------- |
+| Unchanged from `--from`  | Updated to `--to`, or removed if `--to` dropped it       |
+| Changed or added locally | Kept                                                     |
+| Deleted locally          | Stays deleted (use `--restore-deleted` to bring it back) |
+| New in `--to`            | Appended to the end of its object                        |
 
-Comments in `base` are kept. Comments in `overlay` are not carried over.
+Objects are updated recursively; arrays and other values are replaced as a whole. The file is edited in place in memory, so its comments, formatting, and key order are kept. Removed keys take the comment lines directly above them along.
+
+All inputs are read before writing, so `-o` can point at `FILE` itself. An empty file is treated as having no value (`--from /dev/null` when there is no snapshot yet).
 
 ### Check
 

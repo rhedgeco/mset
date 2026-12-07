@@ -6,12 +6,14 @@ devenv.local.yaml
 # direnv
 .direnv
 
+# editor settings
+/.zed
+/.vscode
+
 # pre-commit
 .pre-commit-config.yaml
 
-
 # Added by cargo
-
 /target
 
 # nix build output

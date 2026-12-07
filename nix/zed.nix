@@ -7,8 +7,7 @@
 let
   zed = config.zed;
   json = pkgs.formats.json { };
-  python = config.languages.python.package.interpreter;
-  merge-json = "${python} ${./_scripts/merge-json.py}";
+  mset = lib.getExe (pkgs.callPackage ../package.nix { });
   generated = json.generate "zed-settings.json" zed.settings;
 in
 {
@@ -23,8 +22,8 @@ in
 
   # generate settings.json from the devenv settings, keeping local changes.
   # a snapshot of what was generated last time is kept in the devenv state,
-  # so anything in settings.json that differs from it is a local change,
-  # is carried over on top of the newly generated settings
+  # so a three-way update can tell local changes (kept) from stale generated
+  # values (updated), while preserving comments and formatting in settings.json
   config.tasks."gen:zed" = {
     description = "Generate zed settings.json, keeping local changes";
     exec = ''
@@ -32,15 +31,17 @@ in
       snapshot="$DEVENV_STATE/zed/settings.json"
       mkdir -p "$DEVENV_ROOT/.zed"
 
-      # if there is no existing snapshot, then backup the current settings file
-      if [ ! -e "$snapshot" ] && [ -e "$settings" ]; then
-        mv "$settings" "$settings.bak"
+      # missing files are read as empty. without a settings file there are no
+      # local changes to keep, so it's generated from scratch
+      current="$settings"
+      from="$snapshot"
+      if [ ! -e "$settings" ]; then
+        current=/dev/null
+        from=/dev/null
       fi
+      [ -e "$snapshot" ] || from=/dev/null
 
-      # generate the new settings file, merging the json to preserve overriden values
-      changes="$(${merge-json} diff "$snapshot" "$settings")"
-      merged="$(${merge-json} gen ${generated} /dev/stdin <<< "$changes")"
-      printf '%s\n' "$merged" > "$settings"
+      ${mset} update "$current" --from "$from" --to ${generated} -o "$settings" || exit 1
 
       # only record the new snapshot once settings.json is safely written
       install -Dm644 ${generated} "$snapshot"
@@ -50,6 +51,10 @@ in
 
   # show which generated settings are being overridden locally
   config.enterShell = ''
-    ${merge-json} check --label zed ${generated} "$DEVENV_ROOT/.zed/settings.json"
+    overrides="$(${mset} check ${generated} "$DEVENV_ROOT/.zed/settings.json" || true)"
+    if [ -n "$overrides" ]; then
+      echo "zed: settings.json overrides generated settings:"
+      printf '%s\n' "$overrides" | sed 's/^/  /'
+    fi
   '';
 }

@@ -4,10 +4,12 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use jsonc_parser::ParseOptions;
-use jsonc_parser::cst::{CstInputValue, CstLeafNode, CstNode, CstObject, CstRootNode};
+use jsonc_parser::cst::{
+    CstInputValue, CstLeafNode, CstNode, CstObject, CstObjectProp, CstRootNode,
+};
 
 #[derive(Parser)]
-#[command(version, about = "Merge and compare JSON/JSONC files")]
+#[command(version, about = "Update and compare JSON/JSONC files")]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -15,18 +17,26 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Deep-merge OVERLAY into BASE, keeping BASE's comments and formatting
-    Merge {
-        /// File whose structure, comments, and formatting are kept
-        base: PathBuf,
-        /// File whose values are merged in, overriding BASE unless --keep-existing is set
-        overlay: PathBuf,
-        /// Write the result to this file instead of stdout
+    /// Three-way update: apply the changes from SNAPSHOT to NEW onto FILE, keeping FILE's edits
+    ///
+    /// Values in FILE that still match SNAPSHOT are updated to NEW (or removed if NEW drops
+    /// them). Values that were changed or added in FILE are kept. FILE's comments and
+    /// formatting are preserved.
+    Update {
+        /// File to update
+        file: PathBuf,
+        /// What FILE was last updated to; use an empty file if there is none
+        #[arg(long, value_name = "SNAPSHOT")]
+        from: PathBuf,
+        /// What to update FILE to
+        #[arg(long, value_name = "NEW")]
+        to: PathBuf,
+        /// Write the result to this file instead of stdout (can be FILE itself)
         #[arg(short, long)]
         output: Option<PathBuf>,
-        /// Only add keys missing from BASE; never overwrite its existing values
+        /// Bring back keys that were deleted from FILE but are still in NEW
         #[arg(long)]
-        keep_existing: bool,
+        restore_deleted: bool,
     },
     /// Report paths present in both files whose values differ
     ///
@@ -46,21 +56,24 @@ fn main() -> ExitCode {
 
 fn run(cli: Cli) -> Result<ExitCode, String> {
     match cli.command {
-        Command::Merge {
-            base,
-            overlay,
+        Command::Update {
+            file,
+            from,
+            to,
             output,
-            keep_existing,
+            restore_deleted,
         } => {
-            let base_root = load(&base)?;
-            let overlay_root = load(&overlay)?;
-            merge_root(&base_root, &overlay_root, keep_existing);
+            // Everything is read before anything is written, so OUTPUT may be FILE itself.
+            let current = load(&file)?;
+            let from = load(&from)?;
+            let to = load(&to)?;
+            update_root(&current, from.value(), to.value(), restore_deleted);
 
-            let merged = base_root.to_string();
+            let updated = current.to_string();
             match output {
-                Some(path) => fs::write(&path, merged)
+                Some(path) => fs::write(&path, updated)
                     .map_err(|e| format!("failed to write {}: {e}", path.display()))?,
-                None => print!("{merged}"),
+                None => print!("{updated}"),
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -92,48 +105,141 @@ fn load(path: &Path) -> Result<CstRootNode, String> {
         .map_err(|e| format!("failed to parse {}: {e}", path.display()))
 }
 
-// ---- merge ----
+// ---- update ----
 
-fn merge_root(base: &CstRootNode, overlay: &CstRootNode, keep_existing: bool) {
-    let Some(overlay_value) = overlay.value() else {
+fn update_root(
+    current: &CstRootNode,
+    from: Option<CstNode>,
+    to: Option<CstNode>,
+    restore_deleted: bool,
+) {
+    let Some(cur) = current.value() else {
+        // An empty FILE only gets NEW's value if it wasn't emptied on purpose.
+        if let Some(to) = &to
+            && (from.is_none() || restore_deleted)
+        {
+            current.set_value(to_input(to));
+        }
         return;
     };
-    match (base.object_value(), overlay_value.as_object()) {
-        (Some(base_obj), Some(overlay_obj)) => {
-            merge_objects(&base_obj, &overlay_obj, keep_existing)
+
+    if let (Some(cur_obj), Some(to_obj)) =
+        (cur.as_object(), to.as_ref().and_then(|t| t.as_object()))
+    {
+        let from_obj = from.as_ref().and_then(|f| f.as_object());
+        update_object(&cur_obj, from_obj.as_ref(), &to_obj, restore_deleted);
+    } else if from.as_ref().is_some_and(|f| same(&cur, f)) {
+        match &to {
+            Some(to) if !same(&cur, to) => current.set_value(to_input(to)),
+            Some(_) => {}
+            None => current.clear_children(),
         }
-        _ if keep_existing && base.value().is_some() => {}
-        _ => base.set_value(to_input(&overlay_value)),
     }
 }
 
-/// Objects are merged recursively; any other value in `overlay` replaces the one in `base`,
-/// unless `keep_existing` is set. New keys are appended to the end of the base object.
-fn merge_objects(base: &CstObject, overlay: &CstObject, keep_existing: bool) {
-    for prop in overlay.properties() {
-        let (Some(name), Some(value)) = (prop.decoded_name(), prop.value()) else {
+/// Updates `cur` in place. Objects present in both `cur` and `to` are updated recursively;
+/// anything else is replaced or removed only if it is unchanged from `from`. New keys are
+/// appended to the end of the object.
+fn update_object(cur: &CstObject, from: Option<&CstObject>, to: &CstObject, restore_deleted: bool) {
+    for prop in cur.properties() {
+        let (Some(name), Some(cur_value)) = (prop.decoded_name(), prop.value()) else {
             continue;
         };
-        let Some(base_prop) = base.get(&name) else {
-            base.append(&name, to_input(&value));
-            continue;
-        };
-        match (base_prop.object_value(), value.as_object()) {
-            (Some(base_obj), Some(overlay_obj)) => {
-                merge_objects(&base_obj, &overlay_obj, keep_existing)
+        let from_value = from.and_then(|f| f.get(&name)).and_then(|p| p.value());
+        let to_value = to.get(&name).and_then(|p| p.value());
+
+        if let (Some(cur_obj), Some(to_obj)) = (
+            cur_value.as_object(),
+            to_value.as_ref().and_then(|t| t.as_object()),
+        ) {
+            let from_obj = from_value.as_ref().and_then(|f| f.as_object());
+            update_object(&cur_obj, from_obj.as_ref(), &to_obj, restore_deleted);
+        } else if from_value.is_some_and(|f| same(&cur_value, &f)) {
+            match to_value {
+                Some(to_value) if !same(&cur_value, &to_value) => {
+                    prop.set_value(to_input(&to_value))
+                }
+                Some(_) => {}
+                None => remove_prop(prop),
             }
-            _ if keep_existing => {}
-            _ => {
-                // Leave equal values untouched so their formatting and inner comments survive.
-                let unchanged = base_prop.value().is_some_and(|base_value| {
-                    values_equal(&to_input(&base_value), &to_input(&value))
-                });
-                if !unchanged {
-                    base_prop.set_value(to_input(&value));
+        }
+        // Otherwise the value was changed or added locally, so it is kept as is.
+    }
+
+    for prop in to.properties() {
+        let (Some(name), Some(to_value)) = (prop.decoded_name(), prop.value()) else {
+            continue;
+        };
+        if cur.get(&name).is_some() {
+            continue;
+        }
+        let deleted_locally = from.is_some_and(|f| f.get(&name).is_some());
+        if !deleted_locally || restore_deleted {
+            cur.append(&name, to_input(&to_value));
+        }
+    }
+}
+
+/// Removes a property along with the comment lines directly above it (up to a blank line).
+fn remove_prop(prop: CstObjectProp) {
+    let siblings: Vec<_> = prop.previous_siblings().collect();
+    let mut siblings = siblings.into_iter();
+
+    // Skip the property's own indentation. If anything else shares its line, there are no
+    // comment lines above it to remove.
+    let starts_line = loop {
+        match siblings.next() {
+            Some(n) if n.is_whitespace() => {}
+            Some(n) => break n.is_newline(),
+            None => break false,
+        }
+    };
+
+    let mut comments = Vec::new();
+    if starts_line {
+        'lines: loop {
+            let mut line = Vec::new();
+            loop {
+                match siblings.next() {
+                    Some(n) if n.is_whitespace() => {}
+                    Some(n) if n.is_comment() => line.push(n),
+                    Some(n) if n.is_newline() => break,
+                    // The line also holds code, so its comments belong to that code.
+                    _ => break 'lines,
+                }
+            }
+            if line.is_empty() {
+                break; // blank line
+            }
+            comments.extend(line);
+        }
+    }
+
+    for comment in comments {
+        let is_line_comment =
+            matches!(&comment, CstNode::Leaf(CstLeafNode::Comment(c)) if c.is_line_comment());
+        if !is_line_comment {
+            // Line comments take their indentation and line break with them; block comments don't.
+            let before: Vec<_> = comment.previous_siblings().collect();
+            for node in before {
+                if node.is_whitespace() {
+                    node.remove();
+                } else {
+                    if node.is_newline() {
+                        node.remove();
+                    }
+                    break;
                 }
             }
         }
+        comment.remove();
     }
+
+    prop.remove();
+}
+
+fn same(a: &CstNode, b: &CstNode) -> bool {
+    values_equal(&to_input(a), &to_input(b))
 }
 
 // ---- check ----
