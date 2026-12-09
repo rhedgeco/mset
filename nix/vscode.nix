@@ -41,17 +41,22 @@ in
       snapshot="$DEVENV_STATE/vscode/settings.json"
       mkdir -p "$DEVENV_ROOT/.vscode"
 
-      # missing files are read as empty. without a settings file there are no
-      # local changes to keep, so it's generated from scratch
+      # missing files are read as empty. without a settings file it's generated
+      # from scratch, and without a snapshot every existing value is kept
       current="$settings"
       from="$snapshot"
-      if [ ! -e "$settings" ]; then
-        current=/dev/null
-        from=/dev/null
-      fi
+      [ -e "$settings" ] || current=/dev/null
       [ -e "$snapshot" ] || from=/dev/null
 
-      ${mset} update "$current" --from "$from" --to ${generated} -o "$settings" --restore || exit 1
+      # stale values are the ones still as last generated, but generated
+      # differently now. only those are removed, so local changes and untouched
+      # values keep their place and comments
+      unchanged="$(${mset} intersect "$current" "$from")" || exit 1
+      stale="$(${mset} difference <(printf '%s' "$unchanged") ${generated})" || exit 1
+      kept="$(${mset} difference "$current" <(printf '%s' "$stale"))" || exit 1
+      # then updated, new, and locally deleted values are filled in from generated.
+      # $(...) drops the trailing newline, so it's added back
+      ${mset} union <(printf '%s\n' "$kept") ${generated} -o "$settings" || exit 1
 
       # only record the new snapshot once settings.json is safely written
       install -Dm644 ${generated} "$snapshot"
@@ -63,8 +68,8 @@ in
 
   # show which generated settings are being overridden locally
   config.enterShell = ''
-    overrides="$(${mset} check ${generated} "$DEVENV_ROOT/.vscode/settings.json" || true)"
-    if [ -n "$overrides" ]; then
+    overrides="$(${mset} difference ${generated} "$DEVENV_ROOT/.vscode/settings.json" || true)"
+    if [ -n "$overrides" ] && [ "$overrides" != "{}" ]; then
       echo "vscode: settings.json overrides generated settings:"
       printf '%s\n' "$overrides" | sed 's/^/  /'
     fi

@@ -18,7 +18,7 @@ rustPlatform.buildRustPackage {
   cargoLock.lockFile = ./Cargo.lock;
 
   meta = {
-    description = "Merge and compare JSON/JSONC files";
+    description = "Union, intersect, and difference JSON/JSONC files";
     mainProgram = "mset";
   };
 }

@@ -1,5 +1,5 @@
 {
-  description = "Merge and compare JSON/JSONC files";
+  description = "Union, intersect, and difference JSON/JSONC files";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
