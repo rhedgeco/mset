@@ -29,5 +29,8 @@ in
   };
 
   # generate settings.json from the devenv settings, keeping local changes
-  config.settings.json.".vscode/settings.json" = vscode.settings;
+  config.settings.vscode = {
+    path = ".vscode/settings.json";
+    json = vscode.settings;
+  };
 }

@@ -18,5 +18,8 @@ in
   };
 
   # generate settings.json from the devenv settings, keeping local changes
-  config.settings.json.".zed/settings.json" = config.zed.settings;
+  config.settings.zed = {
+    path = ".zed/settings.json";
+    json = config.zed.settings;
+  };
 }

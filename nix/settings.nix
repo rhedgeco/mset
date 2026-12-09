@@ -8,29 +8,33 @@ let
   json = pkgs.formats.json { };
   mset = lib.getExe (pkgs.callPackage ../package.nix { });
 
-  # ".zed/settings.json" -> "zed-settings-json", safe for task and store names
-  slug =
-    path:
-    lib.concatStringsSep "-" (
-      lib.filter (s: lib.isString s && s != "") (builtins.split "[^A-Za-z0-9_]+" path)
-    );
-
-  files = lib.mapAttrsToList (path: settings: rec {
-    inherit path;
-    name = slug path;
-    file = lib.escapeShellArg path;
-    generated = json.generate "${name}.json" settings;
-  }) config.settings.json;
+  files = lib.mapAttrsToList (name: cfg: {
+    inherit name;
+    inherit (cfg) path;
+    file = lib.escapeShellArg cfg.path;
+    generated = json.generate "${name}-settings.json" cfg.json;
+  }) config.settings;
 in
 {
-  # create an option so other modules can generate json settings files
-  options.settings.json = lib.mkOption {
-    description = ''
-      JSON settings files to generate, keyed by path relative to the devenv root.
-      Local changes to the generated files are kept.
-    '';
-    type = lib.types.attrsOf json.type;
+  # create an option so other modules can generate settings files
+  options.settings = lib.mkOption {
+    description = "Settings files to generate, keeping local changes";
     default = { };
+    type = lib.types.attrsOf (
+      lib.types.submodule {
+        options = {
+          path = lib.mkOption {
+            description = "Path of the settings file, relative to the devenv root";
+            type = lib.types.str;
+          };
+          json = lib.mkOption {
+            description = "JSON settings to generate";
+            type = json.type;
+            default = { };
+          };
+        };
+      }
+    );
   };
 
   # generate each settings file from the devenv settings, keeping local changes.
@@ -41,7 +45,7 @@ in
     map (
       f:
       lib.nameValuePair "gen:${f.name}" {
-        description = "Generate ${f.path}, keeping local changes";
+        description = "Generate ${f.name} ${f.path}, keeping local changes";
         exec = ''
           settings="$DEVENV_ROOT"/${f.file}
           snapshot="$DEVENV_STATE/settings"/${f.file}
@@ -78,7 +82,7 @@ in
   config.enterShell = lib.concatMapStrings (f: ''
     overrides="$(${mset} difference ${f.generated} "$DEVENV_ROOT"/${f.file} || true)"
     if [ -n "$overrides" ] && [ "$overrides" != "{}" ]; then
-      echo ${lib.escapeShellArg "${f.path} overrides generated settings:"}
+      echo ${lib.escapeShellArg "${f.name}: ${f.path} overrides generated settings:"}
       printf '%s\n' "$overrides" | sed 's/^/  /'
     fi
   '') files;
